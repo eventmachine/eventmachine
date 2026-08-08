@@ -184,12 +184,24 @@ class TestSendFile < Test::Unit::TestCase
   begin
     require 'fastfilereaderext'
 
+    module PositionStreamTestModule
+      def initialize filename
+        @filename = filename
+      end
+
+      def post_init
+        EM::Deferrable.future( stream_file_data(@filename, :position => 50000)) {
+          close_connection_after_writing
+        }
+      end
+    end
+
     def test_stream_large_file_data
       if windows? && RUBY_VERSION.start_with?("3.4.")
         pend('FIXME: this test is broken on Windows with ruby 3.4.1')
       end
       File.open( @filename, "w" ) {|f|
-        f << ("A" * 10000)
+        f << ("A" * 100000)
       }
 
       data = ''.dup
@@ -202,7 +214,7 @@ class TestSendFile < Test::Unit::TestCase
         end
       }
 
-      assert_equal( "A" * 10000, data )
+      assert_equal( "A" * 100000, data )
     end
 
     def test_stream_large_chunked_file_data
@@ -226,6 +238,24 @@ class TestSendFile < Test::Unit::TestCase
         "0\r\n\r\n"
       ].join
       assert_equal( expected, data )
+    end
+
+    def test_stream_large_file_data_from_position
+      File.open( @filename, "w" ) {|f|
+        f << ("A" * 100000)
+      }
+
+      data = ''
+
+      EM.run {
+        EM.start_server "127.0.0.1", @port, PositionStreamTestModule, @filename
+        setup_timeout
+        EM.connect "127.0.0.1", @port, TestClient do |c|
+          c.data_to { |d| data << d }
+        end
+      }
+
+      assert_equal( "A" * 50000, data )
     end
   rescue LoadError
     warn "require 'fastfilereaderext' failed, skipping tests in #{__FILE__}"
