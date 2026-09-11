@@ -47,7 +47,7 @@ end
 ldshared = CONFIG['LDSHARED']
 
 case RUBY_PLATFORM
-when /mswin32/, /mingw32/, /bccwin32/
+when /mswin/, /mingw/, /bccwin/
   check_heads(%w[windows.h winsock.h], true)
   check_libs(%w[kernel32 rpcrt4 gdi32], true)
 

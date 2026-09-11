@@ -1635,6 +1635,7 @@ extern "C" void Init_rubyeventmachine()
 #endif
 #endif
 
+#ifdef WITH_SSL
   // OpenSSL Build / Runtime/Load versions
 
 	/* Version of OpenSSL that EventMachine was compiled with */
@@ -1646,4 +1647,5 @@ extern "C" void Init_rubyeventmachine()
 #else
 	rb_define_const(EmModule, "OPENSSL_LIBRARY_VERSION", rb_str_new2(SSLeay_version(SSLEAY_VERSION)));
 #endif
+#endif // WITH_SSL
 }

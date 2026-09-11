@@ -88,10 +88,13 @@ typedef int SOCKET;
 
 // WIN32_LEAN_AND_MEAN excludes APIs such as Cryptography, DDE, RPC, Shell, and Windows Sockets.
 #define WIN32_LEAN_AND_MEAN
+// Keep the min/max macros out of the way of std::min/std::max (MSVC defines them by default)
+#define NOMINMAX
 
 #include <windows.h>
 #include <winsock2.h>
 #include <ws2tcpip.h>
+#include <mstcpip.h>
 #include <rpc.h>
 #include <fcntl.h>
 #include <assert.h>
@@ -106,9 +109,13 @@ typedef int SOCKET;
 #endif
 
 // Use the Win32 wrapper library that Ruby owns to be able to close sockets with the close() function
-#define RUBY_EXPORT
 #include <ruby/defines.h>
 #include <ruby/win32.h>
+
+// MSVC has no pid_t; MinGW provides it in sys/types.h
+#ifdef _MSC_VER
+typedef int pid_t;
+#endif
 #endif /* OS_WIN32 */
 
 #if !defined(_MSC_VER) || _MSC_VER > 1500
