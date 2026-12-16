@@ -106,6 +106,11 @@ EventableDescriptor::EventableDescriptor (SOCKET sd, EventMachine_t *em):
 	 * connection). All of the error states we generate internally
 	 * cause an immediate close to be scheduled, which may have the
 	 * effect of discarding outbound data.
+         *
+         * A caveat is that SSL^WTLS sockets *NEED* to call SSL_shutdown(), and this
+         * could involve some round trips at the TLS layer to make that so,
+         * thus ShouldDelete() calls hasShutdown() on the SslBox, which tries to shutdown
+         * the socket again, saying if it finally succeeded.
 	 */
 
 	if (sd == INVALID_SOCKET)
@@ -199,13 +204,13 @@ void EventableDescriptor::Close()
 	// Close the socket right now. Intended for emergencies.
 	if (MySocket != INVALID_SOCKET) {
 		MyEventMachine->Deregister (this);
-		
+
 		// Do not close STDIN, STDOUT, STDERR
 		if (MySocket > 2 && !bAttached) {
 			shutdown (MySocket, 1);
 			close (MySocket);
 		}
-		
+
 		MySocket = INVALID_SOCKET;
 	}
 }
@@ -214,8 +219,7 @@ void EventableDescriptor::Close()
 /*********************************
 EventableDescriptor::ShouldDelete
 *********************************/
-
-bool EventableDescriptor::ShouldDelete()
+bool EventableDescriptor::ShouldDelete(bool forceFlush)
 {
 	/* For use by a socket manager, which needs to know if this object
 	 * should be removed from scheduling events and deleted.
@@ -244,12 +248,17 @@ void EventableDescriptor::ScheduleClose (bool after_writing)
 		}
 		return;
 	}
-	MyEventMachine->NumCloseScheduled++;
-	// KEEP THIS SYNCHRONIZED WITH ::IsCloseScheduled.
-	if (after_writing)
-		bCloseAfterWriting = true;
-	else
-		bCloseNow = true;
+
+        /* calling ShouldDelete() here can poke SSL_shutdown() */
+        if(ShouldDelete(true) == true) {
+
+          MyEventMachine->NumCloseScheduled++;
+          // KEEP THIS SYNCHRONIZED WITH ::IsCloseScheduled.
+          if (after_writing)
+            bCloseAfterWriting = true;
+          else
+            bCloseNow = true;
+        }
 }
 
 
@@ -549,7 +558,7 @@ uint64_t EventableDescriptor::GetNextHeartbeat()
 
 	NextHeartbeat = 0;
 
-	if (!ShouldDelete()) {
+	if (!ShouldDelete(false)) {
 		uint64_t time_til_next = InactivityTimeout;
 		if (IsConnectPending()) {
 			if (time_til_next == 0 || PendingConnectTimeout < time_til_next)
@@ -654,6 +663,40 @@ void ConnectionDescriptor::_UpdateEvents(bool read, bool write)
 	if (write && bKqueueArmWrite)
 		MyEventMachine->Modify (this);
 	#endif
+}
+
+/*
+ * ConnectionDescriptor::ShouldDelete() in the subclass has to check if the SSL^WTLS socket
+ * has been properly shutdown first.
+ */
+bool ConnectionDescriptor::ShouldDelete(bool forceFlush)
+{
+  bool result = this->EventableDescriptor::ShouldDelete(forceFlush);
+
+  if(!result && !forceFlush) {
+    /* if it's not dead, then we definitely do not close it */
+    return false;
+  }
+
+  /* looks like it is time to close, try shutdown if needed */
+#ifdef WITH_SSL
+  if(SslBox) {
+    /* see if we have successfully shutdown */
+    bool hasS = SslBox->hasShutdown();
+    // fprintf(stderr, "hasShutdown: %u\n", hasS);
+    if(hasS) {
+      return true;
+    } else {
+      /* pump the sending of the ciphertext */
+      SslBox->PutPlaintext (NULL, 0);
+
+      return false;
+    }
+  }
+#endif
+
+  /* everything looks good, we successfully shutdown */
+  return true;
 }
 
 /***************************************
@@ -779,8 +822,9 @@ int ConnectionDescriptor::SendOutboundData (const char *data, unsigned long leng
 
 				int w = SslBox->PutPlaintext (p, to_write);
 				if (w < 0) {
+                                  SslBox->hasShutdown();  /* send it if we can */
 					ScheduleClose (false);
-				}else
+				} else
 					_DispatchCiphertext();
 
 				p += to_write;
@@ -978,7 +1022,7 @@ void ConnectionDescriptor::Read()
 		// NOTICE, we're reading one less than the buffer size.
 		// That's so we can put a guard byte at the end of what we send
 		// to user code.
-		
+
 
 		int r = read (sd, readbuffer, sizeof(readbuffer) - 1);
 #ifdef OS_WIN32
@@ -1553,8 +1597,10 @@ void ConnectionDescriptor::_DispatchCiphertext()
 				did_work = true;
 				pump = true;
 			}
-			else if (w < 0)
-				ScheduleClose (false);
+			else if (w < 0) {
+                          SslBox->hasShutdown();  /* send it if we can */
+                          ScheduleClose (false);
+                        }
 		} while (pump);
 
 		// try to put plaintext. INCOMPLETE, doesn't belong here?

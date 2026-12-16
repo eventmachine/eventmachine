@@ -860,7 +860,7 @@ void EventMachine_t::_CleanupSockets()
 	for (i=0, j=0; i < nSockets; i++) {
 		EventableDescriptor *ed = Descriptors[i];
 		assert (ed);
-		if (ed->ShouldDelete()) {
+		if (ed->ShouldDelete(false)) {
 		#ifdef HAVE_EPOLL
 			if (Poller == Poller_Epoll) {
 				assert (epfd != -1);
@@ -1063,7 +1063,7 @@ void EventMachine_t::_CleanBadDescriptors()
 
 	for (i = 0; i < Descriptors.size(); i++) {
 		EventableDescriptor *ed = Descriptors[i];
-		if (ed->ShouldDelete())
+		if (ed->ShouldDelete(false))
 			continue;
 
 		if (rb_wait_for_single_fd(ed->GetSocket(), RB_WAITFD_PRI, NULL) < 0) {

@@ -67,6 +67,7 @@ class SslBox_t
 		int PutPlaintext (const char*, int);
 		int GetPlaintext (char*, int);
 
+                bool hasShutdown();
 		bool PutCiphertext (const char*, int);
 		bool CanGetCiphertext();
 		int GetCiphertext (char*, int);
@@ -87,6 +88,7 @@ class SslBox_t
 		bool bHandshakeCompleted;
 		bool bVerifyPeer;
 		bool bFailIfNoPeerCert;
+                bool shutdownSucceeded;
 		SSL *pSSL;
 		BIO *pbioRead;
 		BIO *pbioWrite;
