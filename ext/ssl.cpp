@@ -402,7 +402,8 @@ SslBox_t::SslBox_t (bool is_server, const std::string &privkeyfile, const std::s
 	bFailIfNoPeerCert (fail_if_no_peer_cert),
 	pSSL (NULL),
 	pbioRead (NULL),
-	pbioWrite (NULL)
+          pbioWrite (NULL),
+          shutdownSucceeded(false)
 {
 	/* TODO someday: make it possible to re-use SSL contexts so we don't have to create
 	 * a new one every time we come here.
@@ -443,7 +444,28 @@ SslBox_t::SslBox_t (bool is_server, const std::string &privkeyfile, const std::s
 	}
 }
 
+bool SslBox_t::hasShutdown()
+{
+  if (pSSL) {
+    // we are shutting down, we should always call SSL_shutdown.
+    int shut_result = SSL_shutdown_ex(pSSL,
+                                      /* flags */SSL_SHUTDOWN_FLAG_RAPID,
+                                      /* EX_ARGS */NULL, /* length<- */0);
+    // fprintf(stderr, "SslBox hasShutdown(), called SSL_shudown => %d\n", shut_result);
 
+    if(shut_result == 1) {
+      shutdownSucceeded = true;
+      return true;
+    }
+    if(shut_result == -1) {
+      /* failed, but return true, can not do anymore */
+      return true;
+    }
+  }
+
+  /* not, shut_result could be < 0 on error */
+  return false;
+}
 
 /*******************
 SslBox_t::~SslBox_t
@@ -453,10 +475,6 @@ SslBox_t::~SslBox_t()
 {
 	// Freeing pSSL will also free the associated BIOs, so DON'T free them separately.
 	if (pSSL) {
-		if (SSL_get_shutdown (pSSL) & SSL_RECEIVED_SHUTDOWN)
-			SSL_shutdown (pSSL);
-		else
-			SSL_clear (pSSL);
 		SSL_free (pSSL);
 	}
 

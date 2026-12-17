@@ -53,7 +53,7 @@ class EventableDescriptor: public Bindable_t
 		virtual bool SelectForWrite() = 0;
 
 		// are we scheduled for a close, or in an error state, or already closed?
-		bool ShouldDelete();
+		virtual bool ShouldDelete(bool forceFlush);
 		// Do we have any data to write? This is used by ShouldDelete.
 		virtual int GetOutboundDataSize() {return 0;}
 		virtual bool IsWatchOnly(){ return bWatchOnly; }
@@ -215,6 +215,7 @@ class ConnectionDescriptor: public EventableDescriptor
 		virtual void StartTls();
 		virtual void SetTlsParms (const char *, const char *,  const char *, const char *, const char *, bool, bool, const char *, const char *, const char *, const char *, int);
 
+		virtual bool ShouldDelete(bool forceFlush);
 		#ifdef WITH_SSL
 		virtual X509 *GetPeerCert();
 		virtual int GetCipherBits();
