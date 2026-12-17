@@ -1298,7 +1298,7 @@ void ConnectionDescriptor::_WriteOutboundData()
 
 			// Shouldn't be possible run out of pages before the loop ends
 			assert(op != OutboundPages.end());
-			*op++;
+			op++;
 		}
 	}
 	#else
